@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crispin E. Rojas HS - Mobile Legends Tournament</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Rose Dust Pink -->
+    <!-- Application Structure Plan: The application now uses a multi-view, single-page architecture controlled by JavaScript. The flow is: Access Code -> Login/Registration -> Role-Specific View (Admin Dashboard or Main Tournament Page). This structure separates concerns, providing a secure-feeling entry point for admins and a streamlined registration/viewing process for team captains, directly addressing the user's request for a login-based system. The main tournament info is presented after authentication, making it feel like a private portal. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Need for admin controls and team registration.
+        - Goal: To create distinct, functional user interfaces for an admin and a team captain within a single page.
+        - Viz/Presentation Method: JavaScript-driven views. An Admin Dashboard with a dynamic list of registered teams and an announcement form. A separate Registration view with a form for captains. Announcements are dynamically rendered on the main tournament page for authenticated users.
+        - Interaction: Admins can add announcements and see registered teams update instantly. Captains can register and then log in. All data is managed in localStorage to simulate a backend.
+        - Justification: This approach provides the requested admin/user separation and dynamic content management without needing a real database, fulfilling the prompt's core requirements within a single-file constraint.
+        - Library/Method: Vanilla JS for DOM manipulation and logic, Chart.js for existing chart. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 768px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 250px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .accordion-button.active + .accordion-content {
+            max-height: 500px;
+        }
+        .accordion-button .icon {
+            transition: transform 0.3s ease-in-out;
+        }
+        .accordion-button.active .icon {
+            transform: rotate(180deg);
+        }
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .animated-gradient {
+            background: linear-gradient(-45deg, #FFF8F8, #fdecec, #fcebf0, #FFF8F8);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+        }
+        /* Bracket Styles */
+        .bracket-round {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+        }
+        .bracket-match {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            margin: 20px 0;
+            position: relative;
+        }
+        .bracket-team {
+            padding: 8px 12px;
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 180px;
+        }
+        .bracket-team.winner {
+            font-weight: bold;
+            background-color: #D9AAB7;
+            color: white;
+        }
+        .bracket-vs {
+            height: 2px;
+            width: 10px;
+            background-color: #ccc;
+            position: absolute;
+            left: -10px;
+            top: 50%;
+        }
+        .bracket-connector {
+            width: 20px;
+            height: 50%;
+            border: 2px solid #ccc;
+            position: absolute;
+            left: -20px;
+        }
+         .bracket-match:nth-child(odd) .bracket-connector {
+            top: 50%;
+            border-top: none;
+            border-left: none;
+        }
+        .bracket-match:nth-child(even) .bracket-connector {
+            bottom: 50%;
+            border-bottom: none;
+            border-left: none;
+        }
+        .bracket-line {
+            width: 20px;
+            height: 2px;
+            background: #ccc;
+            position: absolute;
+            left: -20px;
+            top: 50%;
+        }
+    </style>
+</head>
+<body class="animated-gradient text-[#5C5470]">
+
+    <!-- Confirmation Modal -->
+    <div id="confirmation-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center z-50 hidden">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-sm">
+            <h3 id="modal-title" class="text-lg font-bold mb-4">Confirm Action</h3>
+            <p id="modal-message" class="mb-6">Are you sure you want to proceed?</p>
+            <div class="flex justify-end space-x-4">
+                <button id="modal-cancel-btn" class="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">Cancel</button>
+                <button id="modal-confirm-btn" class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Password Protection Modal -->
+    <div id="password-modal" class="fixed inset-0 bg-[#352F44] bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50 transition-opacity duration-300">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-sm text-center">
+            <h3 class="text-2xl font-bold text-[#E78F8F] mb-2">Crispin E. Rojas National High School</h3>
+            <h2 class="text-2xl font-bold mb-2 text-[#352F44]">Enter Access Code</h2>
+            <p class="text-gray-600 mb-6">This is a private event page. Please enter the code to continue.</p>
+            <form id="password-form">
+                <input id="password-input" type="password" placeholder="••••••" class="w-full px-4 py-2 border border-gray-300 rounded-lg text-center text-lg tracking-widest focus:ring-2 focus:ring-[#D9AAB7] focus:border-transparent outline-none">
+                <p id="error-message" class="text-red-500 mt-2 h-5 text-sm"></p>
+                <button type="submit" class="w-full bg-gradient-to-r from-[#E78F8F] to-[#D9AAB7] text-white font-bold py-3 px-4 rounded-lg mt-4 hover:opacity-90 transition-opacity">Enter</button>
+            </form>
+            <div class="mt-6 border-t pt-4">
+                 <p class="text-sm text-gray-500">Don't have the code? <a href="https://www.facebook.com/glorix.margate.2024" target="_blank" rel="noopener noreferrer" class="text-[#E78F8F] font-semibold hover:underline">Chat here for access</a>.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Login View -->
+    <div id="login-view" class="fixed inset-0 bg-gray-100 flex items-center justify-center z-40 hidden">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-sm text-center">
+            <h2 class="text-2xl font-bold mb-2 text-[#352F44]">Tournament Portal Login</h2>
+            <p class="text-gray-600 mb-6">Login as an Admin or Team Captain.</p>
+            <form id="login-form">
+                <input id="username-input" type="text" placeholder="Username / Team Name" class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-4 focus:ring-2 focus:ring-[#D9AAB7] focus:border-transparent outline-none">
+                <input id="login-password-input" type="password" placeholder="Password" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#D9AAB7] focus:border-transparent outline-none">
+                <p id="login-error-message" class="text-red-500 mt-2 h-5 text-sm"></p>
+                <button type="submit" class="w-full bg-gradient-to-r from-[#E78F8F] to-[#D9AAB7] text-white font-bold py-3 px-4 rounded-lg mt-4 hover:opacity-90 transition-opacity">Login</button>
+            </form>
+            <div class="mt-6 border-t pt-4">
+                 <p class="text-sm text-gray-500">New team? <a href="#" id="show-register-view" class="text-[#E78F8F] font-semibold hover:underline">Register here as a Captain</a>.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Registration View -->
+    <div id="register-view" class="fixed inset-0 bg-gray-100 flex items-center justify-center z-40 hidden">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-bold mb-2 text-[#352F44]">Team Captain Registration</h2>
+            <p class="text-gray-600 mb-6">Fill out your team details to create an account.</p>
+            <form id="register-form" class="text-left">
+                <label for="team-name-input" class="font-semibold text-sm text-gray-700">Team Name</label>
+                <input id="team-name-input" type="text" placeholder="e.g., Solitude" required class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-3 focus:ring-2 focus:ring-[#D9AAB7] outline-none">
+                
+                <label for="captain-name-input" class="font-semibold text-sm text-gray-700">Captain's Full Name</label>
+                <input id="captain-name-input" type="text" placeholder="e.g., Juan Dela Cruz" required class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-3 focus:ring-2 focus:ring-[#D9AAB7] outline-none">
+
+                <label for="register-password-input" class="font-semibold text-sm text-gray-700">Create Password</label>
+                <input id="register-password-input" type="password" placeholder="Choose a secure password" required class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-3 focus:ring-2 focus:ring-[#D9AAB7] outline-none">
+                
+                <p id="register-error-message" class="text-red-500 mt-1 mb-3 h-5 text-sm text-center"></p>
+                <button type="submit" class="w-full bg-gradient-to-r from-[#6096B4] to-[#93BFCF] text-white font-bold py-3 px-4 rounded-lg hover:opacity-90 transition-opacity">Create Account & Register</button>
+            </form>
+            <div class="mt-6 border-t pt-4 text-center">
+                 <p class="text-sm text-gray-500">Already have an account? <a href="#" id="show-login-view" class="text-[#E78F8F] font-semibold hover:underline">Login here</a>.</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Admin View -->
+    <div id="admin-view" class="container mx-auto px-4 py-8 md:py-12 hidden">
+        <div class="flex flex-wrap justify-between items-center mb-8 gap-4">
+            <h1 class="text-3xl md:text-4xl font-bold text-[#352F44]">Admin Dashboard</h1>
+            <button id="admin-logout" class="bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors">Logout</button>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Left Column: Management -->
+            <div>
+                <!-- Post Announcement -->
+                <div class="bg-white/80 p-6 rounded-xl shadow-md border border-gray-200 mb-8">
+                    <h2 class="text-2xl font-bold text-[#5C5470] mb-4">Post/Manage Announcements</h2>
+                    <form id="announcement-form" class="mb-6">
+                        <textarea id="announcement-text" class="w-full p-3 border border-gray-300 rounded-lg mb-4 focus:ring-2 focus:ring-[#D9AAB7] outline-none" rows="3" placeholder="Type your announcement here..." required></textarea>
+                        <button type="submit" class="w-full md:w-auto bg-gradient-to-r from-[#E78F8F] to-[#D9AAB7] text-white font-bold py-2 px-6 rounded-lg hover:opacity-90 transition-opacity">Post Announcement</button>
+                    </form>
+                    <div id="admin-announcements-list" class="space-y-3 max-h-64 overflow-y-auto">
+                        <!-- Admin announcements will be dynamically inserted here -->
+                    </div>
+                </div>
+                
+                <!-- Registered Teams -->
+                <div class="bg-white/80 p-6 rounded-xl shadow-md border border-gray-200 mb-8">
+                    <h2 class="text-2xl font-bold text-[#5C5470] mb-4">Manage Registered Teams</h2>
+                    <div id="teams-list" class="space-y-3 max-h-96 overflow-y-auto">
+                        <!-- Teams will be dynamically inserted here -->
+                    </div>
+                </div>
+
+                <!-- Bracket Generator -->
+                <div class="bg-white/80 p-6 rounded-xl shadow-md border border-gray-200 mb-8">
+                    <h2 class="text-2xl font-bold text-[#5C5470] mb-4">Tournament Brackets</h2>
+                    <p class="text-gray-600 mb-4">Once all teams have registered and paid, click to generate a random single-elimination bracket. This action cannot be undone.</p>
+                    <button id="generate-bracket-btn" class="w-full bg-gradient-to-r from-[#6096B4] to-[#93BFCF] text-white font-bold py-3 px-6 rounded-lg hover:opacity-90 transition-opacity">Generate Brackets</button>
+                </div>
+            </div>
+
+            <!-- Right Column: Info & Brackets -->
+            <div>
+                <!-- Interactive Fundraising Tracker -->
+                <section id="fundraising" class="bg-white/80 backdrop-blur-sm rounded-xl shadow-md border border-gray-200 p-6 md:p-8 mb-8">
+                    <div class="text-center mb-6">
+                        <h2 class="text-3xl md:text-4xl font-bold text-[#5C5470]">Fundraising Goal Tracker</h2>
+                        <p class="max-w-3xl mx-auto text-gray-600 mt-2">The tracker automatically counts **paid** teams. Use the slider to forecast potential funds.</p>
+                    </div>
+                    <div class="max-w-3xl mx-auto text-center">
+                         <label for="teamsSlider" class="block font-semibold text-lg mb-2">Number of Paid Teams: <span id="teamsCount" class="font-bold text-[#E78F8F]">0</span></label>
+                         <input id="teamsSlider" type="range" min="0" max="32" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                     <div class="mt-4 text-center grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <p class="text-gray-600 font-semibold">Total Funds Raised</p>
+                            <p id="totalFunds" class="text-2xl font-bold text-[#6096B4]">₱0</p>
+                        </div>
+                        <div>
+                            <p class="text-gray-600 font-semibold">Prize Pool Coverage</p>
+                            <p id="prizeStatus" class="text-2xl font-bold text-red-500">₱0 / ₱1000</p>
+                        </div>
+                        <div>
+                            <p class="text-gray-600 font-semibold">Net for School</p>
+                            <p id="netFunds" class="text-2xl font-bold text-[#6096B4]">₱0</p>
+                        </div>
+                    </div>
+                    <div class="mt-6">
+                        <div class="chart-container">
+                            <canvas id="fundraisingChart"></canvas>
+                        </div>
+                    </div>
+                </section>
+                
+                <!-- Bracket Display -->
+                <div id="bracket-display-container" class="bg-white/80 p-6 rounded-xl shadow-md border border-gray-200">
+                    <h2 class="text-2xl font-bold text-[#5C5470] mb-4 text-center">Interactive Bracket</h2>
+                    <div id="bracket-display" class="flex flex-wrap justify-center gap-8 overflow-x-auto p-4">
+                        <!-- Bracket will be rendered here -->
+                        <p class="text-gray-500">Brackets have not been generated yet.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <main id="tournament-view" class="container mx-auto px-4 py-8 md:py-12 hidden">
+         <div class="flex justify-end items-center mb-6">
+            <button id="user-logout" class="bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors">Logout</button>
+        </div>
+        
+        <!-- Announcements Section -->
+        <section id="announcements" class="mb-12 md:mb-16 bg-white/80 backdrop-blur-sm rounded-xl shadow-md border border-gray-200 p-6 md:p-8">
+            <h2 class="text-3xl font-bold text-[#5C5470] text-center mb-4">Announcements</h2>
+            <div id="announcements-list" class="space-y-4 max-h-64 overflow-y-auto">
+                <!-- Announcements will be dynamically inserted here -->
+                <p class="text-gray-500 text-center">No announcements yet. Check back later!</p>
+            </div>
+        </section>
+
+        <!-- Bracket Display Section -->
+        <section id="public-bracket-section" class="mb-12 md:mb-16 bg-white/80 backdrop-blur-sm rounded-xl shadow-md border border-gray-200 p-6 md:p-8 hidden">
+            <h2 class="text-3xl font-bold text-[#5C5470] text-center mb-6">Tournament Bracket</h2>
+             <div id="public-bracket-display" class="flex flex-wrap justify-center gap-8 overflow-x-auto p-4">
+                <!-- Public bracket will be rendered here -->
+            </div>
+        </section>
+
+
+        <!-- Hero Section -->
+        <header class="text-center mb-12 md:mb-16">
+            <h1 class="text-4xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#5C5470] to-[#352F44] uppercase tracking-tighter">Mobile Legends Tournament</h1>
+            <p class="mt-2 text-2xl md:text-3xl text-[#E78F8F] font-bold">Crispin E. Rojas National High School</p>
+            <p class="mt-4 max-w-2xl mx-auto text-base md:text-lg text-gray-600">The ICT Student Section "Solitude" invites you to battle for glory and a good cause! Prove your team's skill in our first-ever fundraising tournament and help enhance student sportsmanship.</p>
+        </header>
+
+        <!-- Key Details Section -->
+        <section id="details" class="mb-12 md:mb-16">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white/60 backdrop-blur-sm p-6 rounded-xl shadow-md border border-gray-200 text-center">
+                    <h3 class="font-bold text-xl text-[#5C5470] mb-2">Registration Fee</h3>
+                    <p class="text-4xl font-extrabold text-[#E78F8F]">₱150</p>
+                    <p class="text-gray-500">Per Team</p>
+                </div>
+                <div class="bg-white/60 backdrop-blur-sm p-6 rounded-xl shadow-md border border-gray-200 text-center">
+                    <h3 class="font-bold text-xl text-[#5C5470] mb-2">Game Schedule</h3>
+                    <p class="text-4xl font-extrabold text-[#E78F8F]">Fridays</p>
+                    <p class="text-gray-500">Matches Held Weekly</p>
+                </div>
+                <div class="bg-white/60 backdrop-blur-sm p-6 rounded-xl shadow-md border border-gray-200 text-center">
+                    <h3 class="font-bold text-xl text-[#5C5470] mb-2">Organized By</h3>
+                    <p class="text-2xl font-bold text-[#E78F8F]">ICT "Solitude"</p>
+                    <p class="text-gray-500">Student Section</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Prizes Section -->
+        <section id="prizes" class="text-center mb-12 md:mb-16">
+             <h2 class="text-3xl md:text-4xl font-bold text-[#5C5470] mb-8">Compete for the Prize Pool</h2>
+             <div class="flex flex-col md:flex-row justify-center items-end gap-4">
+                <div class="w-full md:w-1/4 order-2 md:order-1 bg-white p-6 rounded-xl shadow-lg border-2 border-gray-300">
+                    <p class="text-4xl mb-2">🥈</p>
+                    <h3 class="text-xl font-semibold text-gray-500">2nd Place</h3>
+                    <p class="text-2xl font-bold text-gray-700">₱300</p>
+                </div>
+                <div class="w-full md:w-1/3 order-1 md:order-2 bg-white p-8 rounded-xl shadow-2xl border-2 border-[#D9AAB7]">
+                    <p class="text-6xl mb-2">🥇</p>
+                    <h3 class="text-2xl font-bold text-[#D9AAB7]">CHAMPION</h3>
+                    <p class="text-4xl font-extrabold text-[#352F44]">₱500</p>
+                </div>
+                <div class="w-full md:w-1/4 order-3 md:order-3 bg-white p-6 rounded-xl shadow-lg border-2 border-[#E78F8F]">
+                     <p class="text-4xl mb-2">🥉</p>
+                    <h3 class="text-xl font-semibold text-[#E78F8F]">3rd Place</h3>
+                    <p class="text-2xl font-bold text-gray-700">₱200</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Rules Section -->
+        <section id="rules" class="max-w-4xl mx-auto mb-12 md:mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold text-center text-[#5C5470] mb-8">Game Rules & Requirements</h2>
+            <div class="space-y-4">
+                <div class="bg-white/60 backdrop-blur-sm rounded-lg border border-gray-200">
+                    <button class="accordion-button flex justify-between items-center w-full p-5 font-semibold text-left">
+                        <span>1. Form Your Squad</span>
+                        <span class="icon text-xl">▼</span>
+                    </button>
+                    <div class="accordion-content px-5 pb-5">
+                        <p class="text-gray-600">Each team must consist of 5 main players and may have 1 optional substitute. All members must be currently enrolled students of Crispin E. Rojas National High School.</p>
+                    </div>
+                </div>
+                <div class="bg-white/60 backdrop-blur-sm rounded-lg border border-gray-200">
+                    <button class="accordion-button flex justify-between items-center w-full p-5 font-semibold text-left">
+                        <span>2. Provide Your Own Data</span>
+                        <span class="icon text-xl">▼</span>
+                    </button>
+                    <div class="accordion-content px-5 pb-5">
+                        <p class="text-gray-600">All teams are responsible for their own stable internet connection during matches. The school will not provide Wi-Fi or mobile data for the tournament.</p>
+                    </div>
+                </div>
+                <div class="bg-white/60 backdrop-blur-sm rounded-lg border border-gray-200">
+                    <button class="accordion-button flex justify-between items-center w-full p-5 font-semibold text-left">
+                        <span>3. Respectful Gaming</span>
+                        <span class="icon text-xl">▼</span>
+                    </button>
+                    <div class="accordion-content px-5 pb-5">
+                        <p class="text-gray-600">Trash talking, foul language, and any form of disrespect towards opponents or organizers are strictly prohibited. Our goal is to maintain a friendly and competitive environment for everyone.</p>
+                    </div>
+                </div>
+                <div class="bg-white/60 backdrop-blur-sm rounded-lg border border-gray-200">
+                    <button class="accordion-button flex justify-between items-center w-full p-5 font-semibold text-left">
+                        <span>4. Game Schedule</span>
+                        <span class="icon text-xl">▼</span>
+                    </button>
+                    <div class="accordion-content px-5 pb-5">
+                        <p class="text-gray-600">Match schedules will be announced in advance. Teams must be ready and present at their designated time. Tardiness may result in a default loss.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Registration Section -->
+        <section id="register" class="text-center bg-gradient-to-r from-[#E78F8F] to-[#D9AAB7] text-white p-8 md:p-12 rounded-xl shadow-lg">
+             <h2 class="text-3xl md:text-4xl font-bold mb-4">Pay Registration Fee</h2>
+             <p class="text-lg mb-6 max-w-2xl mx-auto">Registration is confirmed upon payment. Please present your team name to an ICT "Solitude" officer to pay the ₱150 fee.</p>
+        </section>
+
+    </main>
+    
+    <footer id="footer" class="text-center py-6 hidden">
+        <p class="text-gray-500">&copy; 2025 Crispin E. Rojas National High School. All rights reserved.</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- App Views ---
+            const views = {
+                passwordModal: document.getElementById('password-modal'),
+                loginView: document.getElementById('login-view'),
+                registerView: document.getElementById('register-view'),
+                adminView: document.getElementById('admin-view'),
+                tournamentView: document.getElementById('tournament-view'),
+                footer: document.getElementById('footer'),
+                confirmationModal: document.getElementById('confirmation-modal'),
+            };
+
+            // --- App State & Data (Using localStorage for persistence) ---
+            const db = {
+                getTeams: () => JSON.parse(localStorage.getItem('mlbb_teams')) || [],
+                saveTeams: (teams) => localStorage.setItem('mlbb_teams', JSON.stringify(teams)),
+                getAnnouncements: () => JSON.parse(localStorage.getItem('mlbb_announcements')) || [],
+                saveAnnouncements: (announcements) => localStorage.setItem('mlbb_announcements', JSON.stringify(announcements)),
+                getBracket: () => JSON.parse(localStorage.getItem('mlbb_bracket')) || null,
+                saveBracket: (bracket) => localStorage.setItem('mlbb_bracket', JSON.stringify(bracket)),
+            };
+
+            const state = {
+                currentUser: null, // can be 'admin' or team name
+                confirmAction: null,
+            };
+
+            // --- Confirmation Modal Logic ---
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+            const modalCancelBtn = document.getElementById('modal-cancel-btn');
+
+            const openConfirmationModal = (title, message, onConfirm) => {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                state.confirmAction = onConfirm;
+                views.confirmationModal.classList.remove('hidden');
+            };
+
+            const closeConfirmationModal = () => {
+                views.confirmationModal.classList.add('hidden');
+                state.confirmAction = null;
+            };
+
+            modalConfirmBtn.addEventListener('click', () => {
+                if (state.confirmAction) {
+                    state.confirmAction();
+                }
+                closeConfirmationModal();
+            });
+            modalCancelBtn.addEventListener('click', closeConfirmationModal);
+
+
+            // --- View Switching Logic ---
+            const showView = (viewName) => {
+                Object.values(views).forEach(view => {
+                    if (view && view.id !== 'confirmation-modal') {
+                         view.classList.add('hidden');
+                    }
+                });
+                if (views[viewName]) {
+                    views[viewName].classList.remove('hidden');
+                    if (viewName === 'tournamentView') {
+                        views.footer.classList.remove('hidden');
+                    }
+                }
+            };
+            
+            // --- Rendering Logic ---
+            const renderTeamsList = () => {
+                const teams = db.getTeams();
+                const container = document.getElementById('teams-list');
+                container.innerHTML = '';
+                if (teams.length === 0) {
+                    container.innerHTML = '<p class="text-gray-500">No teams have registered yet.</p>';
+                    return;
+                }
+                teams.forEach(team => {
+                    const teamEl = document.createElement('div');
+                    teamEl.className = `p-3 rounded-lg border flex justify-between items-center ${team.paid ? 'bg-green-50 border-green-200' : 'bg-gray-50'}`;
+                    teamEl.innerHTML = `
+                        <div>
+                            <p class="font-bold text-lg text-[#352F44]">${team.teamName}</p>
+                            <p class="text-sm text-gray-600">Captain: ${team.captainName}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button class="toggle-paid-btn px-2 py-1 text-xs font-semibold rounded ${team.paid ? 'bg-yellow-500 text-white' : 'bg-green-500 text-white'}" data-team-name="${team.teamName}">
+                                ${team.paid ? 'Mark Unpaid' : 'Mark Paid'}
+                            </button>
+                            <button class="delete-team-btn bg-red-500 text-white rounded px-2 py-1 text-xs font-semibold" data-team-name="${team.teamName}">Delete</button>
+                        </div>
+                    `;
+                    container.appendChild(teamEl);
+                });
+                updateFundraisingData(true); // Update tracker based on real paid teams
+            };
+
+            const renderAnnouncementsList = (containerId, isAdmin = false) => {
+                const announcements = db.getAnnouncements();
+                const container = document.getElementById(containerId);
+                container.innerHTML = '';
+                if (announcements.length === 0) {
+                     container.innerHTML = '<p class="text-gray-500 text-center">No announcements yet. Check back later!</p>';
+                    return;
+                }
+                announcements.slice().reverse().forEach(ann => {
+                    const annEl = document.createElement('div');
+                    const adminControls = isAdmin ? `<button class="delete-ann-btn bg-red-500 text-white text-xs font-bold px-2 py-1 rounded" data-timestamp="${ann.timestamp}">Delete</button>` : '';
+                    annEl.className = 'p-4 bg-pink-50 rounded-lg border border-pink-200 flex justify-between items-start';
+                    annEl.innerHTML = `
+                        <div>
+                            <p class="text-gray-800">${ann.text}</p>
+                            <p class="text-xs text-gray-500 mt-2">${new Date(ann.timestamp).toLocaleString()}</p>
+                        </div>
+                        ${adminControls}
+                    `;
+                    container.appendChild(annEl);
+                });
+            };
+
+             const renderBracket = () => {
+                const bracketData = db.getBracket();
+                const container = document.getElementById('bracket-display');
+                container.innerHTML = '';
+                if (!bracketData || bracketData.length === 0) {
+                    container.innerHTML = '<p class="text-gray-500">Brackets have not been generated yet.</p>';
+                    return;
+                }
+
+                bracketData.forEach(round => {
+                    const roundEl = document.createElement('div');
+                    roundEl.className = 'bracket-round flex-shrink-0';
+                    roundEl.innerHTML = `<h3 class="font-bold text-center text-xl mb-4">Round ${round.round}</h3>`;
+
+                    round.matches.forEach(match => {
+                        const matchEl = document.createElement('div');
+                        matchEl.className = 'bracket-match space-y-2';
+                        
+                        const [team1, team2] = match.teams;
+                        const team1Name = team1 || 'TBD';
+                        const team2Name = team2 || 'TBD';
+
+                        const winnerControls = !match.winner && team1 && team2 ? `
+                            <div class="text-xs text-center -mt-1">
+                                <button class="set-winner-btn p-1 bg-blue-500 text-white rounded" data-round="${round.round}" data-match="${match.match}" data-winner="${team1}">👑 ${team1}</button>
+                                <button class="set-winner-btn p-1 bg-blue-500 text-white rounded" data-round="${round.round}" data-match="${match.match}" data-winner="${team2}">👑 ${team2}</button>
+                            </div>
+                        ` : '';
+
+                        matchEl.innerHTML = `
+                            <div class="bracket-team ${match.winner === team1 ? 'winner' : ''}">${team1Name}</div>
+                            <div class="bracket-team ${match.winner === team2 ? 'winner' : ''}">${team2Name}</div>
+                            ${winnerControls}
+                        `;
+                        roundEl.appendChild(matchEl);
+                    });
+                    container.appendChild(roundEl);
+                });
+            };
+
+            const renderPublicBracket = () => {
+                const bracketData = db.getBracket();
+                const section = document.getElementById('public-bracket-section');
+                const container = document.getElementById('public-bracket-display');
+                container.innerHTML = '';
+
+                if (!bracketData || bracketData.length === 0) {
+                    section.classList.add('hidden');
+                    return;
+                }
+                section.classList.remove('hidden');
+
+                bracketData.forEach(round => {
+                    const roundEl = document.createElement('div');
+                    roundEl.className = 'bracket-round flex-shrink-0';
+                    roundEl.innerHTML = `<h3 class="font-bold text-center text-xl mb-4">Round ${round.round}</h3>`;
+
+                    round.matches.forEach(match => {
+                        const matchEl = document.createElement('div');
+                        matchEl.className = 'bracket-match space-y-2';
+                        
+                        const [team1, team2] = match.teams;
+                        const team1Name = team1 || 'TBD';
+                        const team2Name = team2 || 'TBD';
+
+                        matchEl.innerHTML = `
+                            <div class="bracket-team ${match.winner === team1 ? 'winner' : ''}">${team1Name}</div>
+                            <div class="bracket-team ${match.winner === team2 ? 'winner' : ''}">${team2Name}</div>
+                        `;
+                        roundEl.appendChild(matchEl);
+                    });
+                    container.appendChild(roundEl);
+                });
+            };
+
+
+            // --- Password Protection Logic ---
+            const correctPassword = 'CERNHS';
+            document.getElementById('password-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const passwordInput = document.getElementById('password-input');
+                if (passwordInput.value.trim() === correctPassword) {
+                    showView('loginView');
+                } else {
+                    document.getElementById('error-message').textContent = 'Incorrect code. Please try again.';
+                    passwordInput.value = '';
+                }
+            });
+
+            // --- Navigation between Login/Register ---
+            document.getElementById('show-register-view').addEventListener('click', (e) => { e.preventDefault(); showView('registerView'); });
+            document.getElementById('show-login-view').addEventListener('click', (e) => { e.preventDefault(); showView('loginView'); });
+
+            // --- Registration Logic ---
+            document.getElementById('register-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const teamName = document.getElementById('team-name-input').value.trim();
+                const captainName = document.getElementById('captain-name-input').value.trim();
+                const password = document.getElementById('register-password-input').value;
+                const registerError = document.getElementById('register-error-message');
+
+                if (!teamName || !captainName || !password) {
+                    registerError.textContent = "All fields are required."; return;
+                }
+                const teams = db.getTeams();
+                if (teams.find(team => team.teamName.toLowerCase() === teamName.toLowerCase())) {
+                    registerError.textContent = "This team name is already taken."; return;
+                }
+                
+                teams.push({ teamName, captainName, password, paid: false, id: Date.now() });
+                db.saveTeams(teams);
+                
+                state.currentUser = teamName;
+                renderAnnouncementsList('announcements-list');
+                showView('tournamentView');
+            });
+
+
+            // --- Login Logic ---
+            document.getElementById('login-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const username = document.getElementById('username-input').value.trim();
+                const password = document.getElementById('login-password-input').value;
+                const loginError = document.getElementById('login-error-message');
+
+                if (username.toLowerCase() === 'admin' && password === 'admin') {
+                    state.currentUser = 'admin';
+                    renderTeamsList();
+                    renderAnnouncementsList('admin-announcements-list', true);
+                    renderBracket();
+                    showView('adminView');
+                    return;
+                }
+
+                const team = db.getTeams().find(t => t.teamName.toLowerCase() === username.toLowerCase());
+                if (team && team.password === password) {
+                    state.currentUser = team.teamName;
+                    renderAnnouncementsList('announcements-list');
+                    renderPublicBracket();
+                    showView('tournamentView');
+                } else {
+                    loginError.textContent = "Invalid team name or password.";
+                }
+            });
+            
+            // --- Logout Logic ---
+            const handleLogout = () => {
+                state.currentUser = null;
+                document.getElementById('username-input').value = '';
+                document.getElementById('login-password-input').value = '';
+                document.getElementById('login-error-message').textContent = '';
+                showView('loginView');
+            };
+            document.getElementById('admin-logout').addEventListener('click', handleLogout);
+            document.getElementById('user-logout').addEventListener('click', handleLogout);
+
+
+            // --- Admin Logic ---
+            document.getElementById('announcement-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const text = document.getElementById('announcement-text').value.trim();
+                if (!text) return;
+                const announcements = db.getAnnouncements();
+                announcements.push({ text, timestamp: new Date().toISOString() });
+                db.saveAnnouncements(announcements);
+                document.getElementById('announcement-text').value = '';
+                renderAnnouncementsList('admin-announcements-list', true);
+            });
+
+            document.getElementById('admin-announcements-list').addEventListener('click', (e) => {
+                if(e.target.classList.contains('delete-ann-btn')) {
+                    const timestamp = e.target.dataset.timestamp;
+                    openConfirmationModal('Delete Announcement', 'Are you sure you want to delete this announcement permanently?', () => {
+                        let announcements = db.getAnnouncements();
+                        announcements = announcements.filter(ann => ann.timestamp !== timestamp);
+                        db.saveAnnouncements(announcements);
+                        renderAnnouncementsList('admin-announcements-list', true);
+                    });
+                }
+            });
+
+            document.getElementById('bracket-display').addEventListener('click', (e) => {
+                if (e.target.classList.contains('set-winner-btn')) {
+                    const roundNum = parseInt(e.target.dataset.round);
+                    const matchNum = parseInt(e.target.dataset.match);
+                    const winnerName = e.target.dataset.winner;
+
+                    let bracketData = db.getBracket();
+                    const roundIndex = bracketData.findIndex(r => r.round === roundNum);
+                    const matchIndex = bracketData[roundIndex].matches.findIndex(m => m.match === matchNum);
+                    
+                    // Set winner
+                    bracketData[roundIndex].matches[matchIndex].winner = winnerName;
+                    
+                    // Advance winner to the next round
+                    const nextRoundIndex = bracketData.findIndex(r => r.round === roundNum + 1);
+                    if (nextRoundIndex > -1) {
+                        const nextMatchIndex = Math.floor(matchIndex / 2);
+                        const slot = matchIndex % 2; // 0 for top, 1 for bottom
+                        bracketData[nextRoundIndex].matches[nextMatchIndex].teams[slot] = winnerName;
+                    }
+
+                    db.saveBracket(bracketData);
+                    renderBracket(); // Re-render admin bracket
+                }
+            });
+
+            document.getElementById('teams-list').addEventListener('click', (e) => {
+                const teamName = e.target.dataset.teamName;
+                if (!teamName) return;
+
+                if (e.target.classList.contains('toggle-paid-btn')) {
+                    let teams = db.getTeams();
+                    const teamIndex = teams.findIndex(t => t.teamName === teamName);
+                    if (teamIndex > -1) {
+                        teams[teamIndex].paid = !teams[teamIndex].paid;
+                        db.saveTeams(teams);
+                        renderTeamsList();
+                    }
+                } else if (e.target.classList.contains('delete-team-btn')) {
+                    openConfirmationModal('Delete Team', `Are you sure you want to delete the team "${teamName}"? This cannot be undone.`, () => {
+                        let teams = db.getTeams().filter(t => t.teamName !== teamName);
+                        db.saveTeams(teams);
+                        renderTeamsList();
+                    });
+                }
+            });
+            
+            document.getElementById('generate-bracket-btn').addEventListener('click', () => {
+                openConfirmationModal('Generate Brackets', 'This will shuffle all paid teams and create a new bracket. Any existing bracket will be replaced. Are you sure?', () => {
+                    let teams = db.getTeams().filter(t => t.paid);
+                    if (teams.length < 2) {
+                        alert("You need at least two paid teams to generate a bracket.");
+                        return;
+                    }
+                    // Fisher-Yates shuffle
+                    let shuffled = [...teams];
+                    for (let i = shuffled.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                    }
+                    
+                    // Build new bracket data structure
+                    let bracketData = [];
+                    let currentTeams = shuffled.map(t => t.teamName);
+                    let roundNum = 1;
+                    let matchNum = 1;
+
+                    while(currentTeams.length > 0) {
+                        const round = { round: roundNum, matches: [] };
+                        
+                        // Handle byes for odd numbers
+                        if (currentTeams.length % 2 !== 0 && currentTeams.length > 1) {
+                             currentTeams.push(null); // Add a bye
+                        }
+
+                        for (let i = 0; i < currentTeams.length; i += 2) {
+                            round.matches.push({
+                                match: matchNum++,
+                                teams: [currentTeams[i], currentTeams[i+1] || null],
+                                winner: null
+                            });
+                        }
+                        bracketData.push(round);
+
+                        if(currentTeams.length <= 1) break;
+
+                        const nextRoundTeamCount = Math.ceil(currentTeams.length / 2);
+                        currentTeams = Array(nextRoundTeamCount).fill(null);
+                        roundNum++;
+                    }
+
+                    db.saveBracket(bracketData);
+                    renderBracket();
+                });
+            });
+
+            // --- Fundraising Tracker Logic ---
+            const REGISTRATION_FEE = 150;
+            const PRIZE_POOL = 1000;
+            const teamsSlider = document.getElementById('teamsSlider');
+            let fundraisingChart;
+            
+            function initializeChart() {
+                 const ctx = document.getElementById('fundraisingChart').getContext('2d');
+                 fundraisingChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: { labels: ['Funds Raised'], datasets: [{ label: 'Prize Pool', data: [0], backgroundColor: '#D9AAB7' }, { label: 'Net for School', data: [0], backgroundColor: '#6096B4' }] },
+                    options: {
+                        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                        plugins: { title: { display: true, text: 'Fund Allocation Breakdown' }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ₱${c.parsed.x}` } } },
+                        scales: { x: { stacked: true, ticks: { callback: (v) => '₱' + v }, title: { display: true, text: 'Total Amount (PHP)' } }, y: { stacked: true } }
+                    }
+                });
+            }
+
+            function updateFundraisingData(useRealData = false) {
+                if (!fundraisingChart) initializeChart();
+
+                const teamsCountEl = document.getElementById('teamsCount');
+                const totalFundsEl = document.getElementById('totalFunds');
+                const prizeStatusEl = document.getElementById('prizeStatus');
+                const netFundsEl = document.getElementById('netFunds');
+                
+                let numTeams;
+                if(useRealData) {
+                    numTeams = db.getTeams().filter(t => t.paid).length;
+                    teamsSlider.value = numTeams;
+                } else {
+                    numTeams = parseInt(teamsSlider.value);
+                }
+                
+                const totalRaised = numTeams * REGISTRATION_FEE;
+                const netRaised = Math.max(0, totalRaised - PRIZE_POOL);
+                const prizeCoverage = Math.min(totalRaised, PRIZE_POOL);
+
+                teamsCountEl.textContent = numTeams;
+                totalFundsEl.textContent = `₱${totalRaised.toLocaleString()}`;
+                netFundsEl.textContent = `₱${netRaised.toLocaleString()}`;
+                
+                if (totalRaised >= PRIZE_POOL) {
+                    prizeStatusEl.textContent = "Covered!";
+                    prizeStatusEl.classList.remove('text-red-500'); prizeStatusEl.classList.add('text-[#6096B4]');
+                } else {
+                    prizeStatusEl.textContent = `₱${totalRaised} / ₱${PRIZE_POOL}`;
+                    prizeStatusEl.classList.add('text-red-500'); prizeStatusEl.classList.remove('text-[#6096B4]');
+                }
+
+                fundraisingChart.data.datasets[0].data[0] = prizeCoverage;
+                fundraisingChart.data.datasets[1].data[0] = netRaised;
+                fundraisingChart.update();
+            }
+
+            teamsSlider.addEventListener('input', () => updateFundraisingData(false));
+            
+            // --- General Page Logic ---
+            const accordionButtons = document.querySelectorAll('.accordion-button');
+            accordionButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const currentlyActive = document.querySelector('.accordion-button.active');
+                    if (currentlyActive && currentlyActive !== button) {
+                        currentlyActive.classList.remove('active');
+                    }
+                    button.classList.toggle('active');
+                });
+            });
+             if (accordionButtons.length > 0) {
+                accordionButtons[0].click();
+            }
+        });
+    </script>
+</body>
+</html>
+
+
+
+
